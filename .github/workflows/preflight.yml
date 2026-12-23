@@ -1,0 +1,21 @@
+name: Check MAX connectivity
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test filtering
+        run: python3 -m unittest -v test_feed
+      - name: Verify HTTPS reachability without a token
+        run: |
+          status=$(curl --proto '=https' --max-time 25 --connect-timeout 12 -sS -o /dev/null -w '%{http_code}' 'https://platform-api2.max.ru/messages?count=1')
+          echo "MAX API HTTP status: $status"
+          case "$status" in
+            400|401|403) echo 'HTTPS endpoint reachable; authentication still required' ;;
+            *) echo 'Unexpected API response'; exit 1 ;;
+          esac
