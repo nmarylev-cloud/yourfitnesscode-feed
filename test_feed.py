@@ -15,6 +15,13 @@ class Tests(unittest.TestCase):
    self.assertIsNone(normalize(message(text=text),'yourfitnesscode',11,set()),text)
   self.assertIsNone(normalize(message(attachments=[{'type':'inline_keyboard','payload':{'url':'https://example.com'}}]),'yourfitnesscode',11,set()))
   self.assertIsNone(normalize(message(markup=[{'type':'link','url':'https://example.com'}]),'yourfitnesscode',11,set()))
+ def test_unmarked_promos_and_caption_noise(self):
+  for text in ['Бесплатное приложение для бокса по ссылке в профиле. Упражнения на мешке', 'Тренировка мышц: скачайте приложение', '#тренер #боксфитнес #упражнения']:
+   self.assertIsNone(normalize(message(text=text),'yourfitnesscode',11,set()),text)
+  text='Вот перевод вашего текста на русский язык, адаптированный для социальных сетей:\n\nТренировка ног: приседания и техника выполнения\n⚡ Подписывайтесь на канал'
+  item=normalize(message(text=text),'yourfitnesscode',11,set())
+  self.assertEqual(item['title'],'Тренировка ног: приседания и техника выполнения')
+  self.assertNotIn('Подписывайтесь',item['body'])
  def test_wrong_source(self):
   self.assertIsNone(normalize(message(chat=12),'yourfitnesscode',11,set()))
   self.assertIsNone(normalize(message(slug='other_channel'),'yourfitnesscode',11,set()))

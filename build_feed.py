@@ -13,6 +13,11 @@ SOURCES={
  'channel_muskflash':('MuskFlash','channel_MuskFlash')
 }
 AD=re.compile(r'(?iu)(?:#\s*реклама\b|\bреклама\b|\bрекламодатель\b|\berid\b|\bпромокод\w*|\bскидк\w*|\bзакаж(?:и|ите|ать)\b|\bкуп(?:и|ить|ите)\b|\bраспродаж\w*|\bакци[яию]\b|\bпартн[её]рск\w*\s+(?:ссылк|материал)|\bстоимост\w*|\d[\d\s]*\s*(?:₽|рубл(?:ей|я|ь)|руб\.)|\bпо\s+ссылке\s+ниже\b|\bозон\b|\bwildberries\b|\bмаркетплейс\w*|\bрся\b)')
+# Unmarked promo/lead-generation and social-platform-only captions.
+PROMO=re.compile(r'(?iu)(?:ссылк\w*\s+(?:в\s+(?:профил\w*|шапк\w*|био|описани\w*)|под\s+видео)|бесплатн\w*\s+приложени\w*|(?:рекламн\w*|партн[её]рск\w*)\s+предложени\w*|пиши(?:те)?\s+(?:нам\s+)?в\s+(?:личку|личные\s+сообщения|директ)|(?:скачай\w*|установи\w*)\s+приложени\w*)')
+META=re.compile(r'(?iu)^\s*(?:вот\s+(?:перевод|адаптированн\w*\s+(?:текст|верси\w*))|перевод\s+вашего\s+текста)[^\n]{0,300}\n+')
+HASH=re.compile(r'(?u)(?<!\w)#[\w]+')
+SOCIAL_CTA=re.compile(r'(?iu)^[^\w\n]{0,8}подписывай(?:ся|тесь)\b[^\n]*$')
 HAS_URL=re.compile(r'(?i)https?://|www\.|(?:ya\.cc|clck\.ru|ozon\.ru|wildberries\.ru|t\.me|vk\.cc|bit\.ly|goo\.gl)/')
 FIT=re.compile(r'(?iu)тренир|трениров|упражнен|мышц|подход|повторен|гантел|штанг|тяга|присед|разгиб|жим|растяж|фитнес|питани|рецепт|ингредиент|овсян|творог|см[уо]зи|белок|белков|перекус|завтрак|восстановлен|сон|отдых|спорт')
 BOX=re.compile(r'(?iu)бокс|бокс[её]р|джеб|удар|спарринг|защит|ног\b|стойк|уклон|трениров|комбинаци|ринг|перчатк|футворк')
@@ -56,7 +61,10 @@ def normalize(msg,source,chat_id,blocked):
     # A user-created public text or video caption only; no forwarded or shared post.
     if msg.get('link') or msg.get('linked_message') or msg.get('link_type') or msg.get('forwarded_message'): return None
     text=clean(body.get('text'),4000)
-    if len(text)<15 or AD.search(text) or HAS_URL.search(text): return None
+    if len(text)<15 or AD.search(text) or HAS_URL.search(text) or PROMO.search(text): return None
+    text=META.sub('',text).strip()
+    text='\n'.join(line for line in text.splitlines() if not SOCIAL_CTA.fullmatch(line)).strip()
+    if len(re.sub(r'[^\w]','',HASH.sub('',text)))<5: return None
     attachments=body.get('attachments') or []
     if not isinstance(attachments,list):return None
     # Allow photos/videos only; buttons, share cards, contacts, files, unknown types fail closed.
