@@ -13,7 +13,9 @@ jobs:
         run: python3 -m unittest -v test_feed
       - name: Verify HTTPS reachability without a token
         run: |
-          status=$(curl --proto '=https' --max-time 25 --connect-timeout 12 -sS -o /dev/null -w '%{http_code}' 'https://platform-api2.max.ru/messages?count=1')
+          fingerprint=$(openssl x509 -in certs/russian-trusted.pem -noout -fingerprint -sha256 | cut -d= -f2)
+          test "$fingerprint" = 'D2:6D:2D:02:31:B7:C3:9F:92:CC:73:85:12:BA:54:10:35:19:E4:40:5D:68:B5:BD:70:3E:97:88:CA:8E:CF:31'
+          status=$(curl --cacert certs/russian-trusted.pem --proto '=https' --max-time 25 --connect-timeout 12 -sS -o /dev/null -w '%{http_code}' 'https://platform-api2.max.ru/messages?count=1')
           echo "MAX API HTTP status: $status"
           case "$status" in
             400|401|403) echo 'HTTPS endpoint reachable; authentication still required' ;;
