@@ -42,6 +42,7 @@ jobs:
                   raise RuntimeError('Webhook exists or response unexpected; do not change existing subscriptions')
               result=api_get('/updates?types=bot_added&timeout=0&limit=100',token)
               found={}
+              verified=0
               for e in result.get('updates',[]):
                   if e.get('update_type')!='bot_added' or e.get('is_channel') is not True: continue
                   cid=str(e.get('chat_id',''))
@@ -53,15 +54,20 @@ jobs:
                       if str(c.get('link','')).rstrip('/').lower()!=('https://max.ru/'+slug).lower(): continue
                       member=api_get('/chats/'+cid+'/members/me',token)
                       perms=member.get('permissions') or []
-                      if set(perms)!={'read_all_messages'}:
+                      found[key]=cid
+                      allowed={'read_all_messages','edit','edit_message','delete','delete_message','write','post_edit_delete_message','pin_message','change_chat_info','add_remove_members','add_admins','edit_link','can_call','view_stats'}
+                      diagnostics=json.dumps({'a':member.get('is_admin') is True,'p':sorted(set(perms)&allowed),'unknown':len(set(perms)-allowed)},separators=(',',':')).encode()
+                      enc=subprocess.run(['openssl','pkeyutl','-encrypt','-pubin','-inkey','/tmp/discovery-public.pem','-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=diagnostics,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True)
+                      print('Encrypted permissions '+key+': '+base64.b64encode(enc.stdout).decode())
+                      if member.get('is_admin') is not True or set(perms)!={'read_all_messages'}:
                           print('Check read-only permissions for '+key)
                           continue
-                      found[key]=cid
+                      verified+=1
                       print('Verified read-only channel '+key)
               if found:
                   result=subprocess.run(['openssl','pkeyutl','-encrypt','-pubin','-inkey','/tmp/discovery-public.pem','-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=json.dumps(found,separators=(',',':')).encode(),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True)
                   print('Encrypted mapping: '+base64.b64encode(result.stdout).decode())
-              print('Verified channels:',len(found),'of 3')
+              print('Verified read-only channels:',verified,'of 3; discovered:',len(found))
           except RuntimeError as e:
               print('Discovery stopped: '+str(e))
               sys.exit(1)
