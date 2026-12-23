@@ -1,0 +1,58 @@
+name: Sync public fitness feed
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Deploy public feed after reviewing test data'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17,47 * * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: fitness-feed
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_SYNC == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test filtering
+        run: python3 -m unittest -v test_feed
+      - name: Get authorized MAX posts
+        env:
+          MAX_BOT_TOKEN: ${{ secrets.MAX_BOT_TOKEN }}
+          MAX_CHANNEL_IDS: ${{ secrets.MAX_CHANNEL_IDS }}
+        run: |
+          if [ -f certs/russian-trusted.pem ]; then
+            export MAX_CA_FILE="$PWD/certs/russian-trusted.pem"
+          fi
+          python3 build_feed.py
+      - name: Preview output (no Pages deployment)
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-feed
+          path: public/feed.json
+          retention-days: 1
+      - uses: actions/configure-pages@v5
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'schedule' && vars.ENABLE_SYNC == 'true')
+      - uses: actions/upload-pages-artifact@v3
+        if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'schedule' && vars.ENABLE_SYNC == 'true')
+        with:
+          path: public
+  deploy:
+    if: (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'schedule' && vars.ENABLE_SYNC == 'true')
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
