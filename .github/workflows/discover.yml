@@ -40,13 +40,16 @@ jobs:
               print('Dedicated bot authenticated')
               if api_get('/subscriptions',token).get('subscriptions')!=[]:
                   raise RuntimeError('Webhook exists or response unexpected; do not change existing subscriptions')
-              result=api_get('/updates?types=bot_added&timeout=0&limit=100',token)
+              result=api_get('/updates?types=bot_admin_permissions_changed&timeout=0&limit=100',token)
               found={}
               verified=0
+              seen=set()
               for e in result.get('updates',[]):
-                  if e.get('update_type')!='bot_added' or e.get('is_channel') is not True: continue
+                  if e.get('update_type')!='bot_admin_permissions_changed' or e.get('is_channel') is not True or str(e.get('bot_id'))!=str(bot.get('user_id')): continue
                   cid=str(e.get('chat_id',''))
                   if not re.fullmatch(r'-?[0-9]{1,20}',cid) or cid=='0': continue
+                  if cid in seen: continue
+                  seen.add(cid)
                   try: c=api_get('/chats/'+cid,token)
                   except RuntimeError: continue
                   if str(c.get('chat_id'))!=cid or c.get('type')!='channel' or c.get('status')!='active' or c.get('is_public') is not True: continue
@@ -59,11 +62,19 @@ jobs:
                       diagnostics=json.dumps({'a':member.get('is_admin') is True,'p':sorted(set(perms)&allowed),'unknown':len(set(perms)-allowed)},separators=(',',':')).encode()
                       enc=subprocess.run(['openssl','pkeyutl','-encrypt','-pubin','-inkey','/tmp/discovery-public.pem','-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=diagnostics,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True)
                       print('Encrypted permissions '+key+': '+base64.b64encode(enc.stdout).decode())
-                      if member.get('is_admin') is not True or set(perms)!={'read_all_messages'}:
+                      if member.get('is_admin') is not True or not set(perms)<={'read_all_messages'}:
                           print('Check read-only permissions for '+key)
                           continue
+                      try:
+                          posts=api_get('/messages?chat_id='+cid+'&count=1',token)
+                      except RuntimeError as err:
+                          print('Read failed for '+key+': '+str(err))
+                          continue
+                      if not isinstance(posts.get('messages'),list):
+                          print('Unexpected messages response for '+key)
+                          continue
                       verified+=1
-                      print('Verified read-only channel '+key)
+                      print('Verified read-only channel '+key+'; retrieval succeeded')
               if found:
                   result=subprocess.run(['openssl','pkeyutl','-encrypt','-pubin','-inkey','/tmp/discovery-public.pem','-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=json.dumps(found,separators=(',',':')).encode(),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True)
                   print('Encrypted mapping: '+base64.b64encode(result.stdout).decode())
